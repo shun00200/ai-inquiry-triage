@@ -1,4 +1,4 @@
-# システム構成・データ設計案
+# システム構成・データ設計
 
 ## 責務と通信境界
 
@@ -11,7 +11,7 @@ flowchart TB
         Gmail --> GAS
         GAS --> Sheet
     end
-    subgraph Server[Docker実行環境]
+    subgraph Server[Python venv / ローカル実行環境]
         API[FastAPI / 認証・検証]
         Service[Pythonサービス / 判定・確認・部署]
         Provider[Classifierインターフェース]
@@ -25,10 +25,10 @@ flowchart TB
     GAS -->|HTTPS / 独立したAPI用キー| API
     API -->|DB保存後の結果| GAS
     Provider -. 初期無効 / 架空データのみ .-> Jev[Jev公式API / 外部送信先]
-    CI[GitHub Actions / 外部AI通信なし] -. テスト・ビルドのみ .-> Server
+    CI[GitHub Actions / 外部AI通信なし] -. 静的検査・実DBテスト .-> Server
 ```
 
-Python・FastAPIを中心に、SQLAlchemyとAlembicでDB操作とスキーマ更新を管理する想定です。バージョンは実装開始時に互換性を確認して固定します。RedisやCeleryは追加せず、同期APIから始めます。
+Python・FastAPIを中心に、SQLAlchemyとAlembicでDB操作とスキーマ更新を管理します。依存バージョンはuv.lockで固定。RedisやCeleryは使わず同期APIとし、Dockerを使用しません。
 
 GASはメール取得・シート書き込みのみを受け持ちます。FastAPIにGoogleの認証情報を持たせません。Jevの資格情報はサーバーだけに保持します。
 
@@ -75,9 +75,9 @@ GASはメール単位のIDを使います。Gmailの検索がスレッド単位�
 
 GASは単一プロジェクトに限定し、[ScriptLock](https://developers.google.com/apps-script/reference/lock/lock-service)で手動実行と定期実行の重なりを防ぎます。シートのID列・判定列は保護し、同じシートへ書く別のGASは用意しません。DBとSheetsをまたぐ原子性は保証せず、IDによる再実行可能な同期で復旧します。
 
-Jev利用時の時間予算案は外部処理全体で最大15秒です。SDKの自動再試行設定を明示し、隠れた多重再試行を防ぎます。429/一時的5xxの再試行は時間予算内で最大1回、認証エラーは再試行せず要確認。GASの再送ではAIを自動再実行しません。
+JevはSDKではなく公式HTTP APIを直接呼びます。接続3秒・その他I/O10秒のタイムアウトで、自動再試行・環境プロキシ・リダイレクトを無効にしています。I/Oごとの制限であり、総時間の厳密な上限ではありません。失敗は要確認に保存し、GASの再送でもAIを再実行しません。
 
-同期失敗メールは未完了のIDとして再処理します。GASのローカル状態は補助であり、正本はDBです。シート行には最終同期時刻を持たせ、最近30日分の対象メールを分割再走査し、GETで保存済み結果を定期再同期する運用を用意します。Script Propertiesへ本文や無期限のID一覧を蓄積しません。
+同期失敗メールは未完了のIDとして再処理します。GASのローカル状態は補助であり、正本はDBです。シート行には最終同期時刻を持たせ、最近30日分の対象メールを分割再走査し、GETで保存済み結果を毎回最大10行ずつ再同期します。Script Propertiesへ本文や無期限のID一覧を蓄積しません。
 
 ## データモデル案
 
@@ -110,8 +110,12 @@ MVPは`inquiries`と`classification_results`の2テーブルです。
 
 ## 実行環境の段階
 
-1. ローカル：Docker ComposeでAPIとPostgreSQL。架空入力によるAPI検証。Jev通信なし。
+1. ローカル：uvの仮想環境でAPIを起動し、直接起動するPostgreSQLへ接続。専用クラスタは127.0.0.1:55432。架空入力で検証しJev通信なし。
 2. Google連携：単一の検証用HTTPS環境へAPIを置き、GASから到達させる。DBのポートはインターネット公開しない。
 3. 任意のAI検証：Jevの条件・権限・予算を確認し、架空データのみで明示的に有効化。
 
-ホスティング先と費用は未選定です。今回デプロイや公開トンネルは作成しません。CIでテスト・Dockerビルドを行い、デプロイは当面手動とします。
+ホスティング先と費用は未選定です。今回デプロイや公開トンネルは作成しません。CIではUbuntu上に直接インストールしたPostgreSQLでテストします。Dockerビルドは行いません。デプロイは対象外です。
+
+## 実装上の補足
+
+APIはリポジトリ層にDB操作を集約し、HTTP・業務ルール・プロバイダーを分離しています。シートはコードを同梱し代替環境で検証済みですが、Googleの実権限・トリガーは未検証です。[検証記録](validation.md)参照。

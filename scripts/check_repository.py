@@ -29,11 +29,16 @@ def main():
     password_file = ROOT / ".local" / "pg-password"
     if password_file.exists():
         secrets.append(password_file.read_text().strip())
+    account_file = ROOT / ".local" / "google-account.json"
+    if account_file.exists():
+        accounts = json.loads(account_file.read_text())
+        secrets.extend(accounts.get(key) for key in ("gmail_account", "gas_account"))
     patterns = [
         r"gh[pousr]_[A-Za-z0-9]{20,}",
         r"github_pat_[A-Za-z0-9_]{20,}",
         r"AIza[0-9A-Za-z_-]{30,}",
         r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+        r"(?i)[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:gmail|googlemail)\.com\b",
     ]
     errors = []
     count = 0
@@ -55,7 +60,10 @@ def main():
             else (ROOT / name).read_bytes()
         )
         content = data.decode("utf-8")
-        if any(value and len(value) >= 16 and value in content for value in secrets):
+        if any(
+            value and len(value) >= 8 and value.casefold() in content.casefold()
+            for value in secrets
+        ):
             errors.append(f"local secret detected: {name}")
         if any(re.search(pattern, content) for pattern in patterns):
             errors.append(f"credential pattern detected: {name}")

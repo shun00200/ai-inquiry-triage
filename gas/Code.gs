@@ -3,11 +3,17 @@
 function triageConfig_() {
   var p = PropertiesService.getScriptProperties().getProperties();
   if (p.SYNTHETIC_DATA_ACK !== "true" || !p.SYNTHETIC_SENDER || !p.SPREADSHEET_ID ||
+      !/^[A-Za-z0-9.+_-]+@[A-Za-z0-9.-]+$/.test(p.GMAIL_ACCOUNT || "") ||
       !p.GMAIL_LABEL || !p.API_AUTH_TOKEN || p.API_AUTH_TOKEN.length < 32 ||
       !/^https:\/\/[^/?#@]+(?::\d+)?$/.test(p.API_BASE_URL || "") ||
       !/^[A-Za-z0-9_/-]+$/.test(p.GMAIL_LABEL) ||
       !/^[A-Za-z0-9.+_-]+@[A-Za-z0-9.-]+$/.test(p.SYNTHETIC_SENDER)) {
     throw new Error("invalid_private_configuration");
+  }
+  // The effective Gmail identity is the trigger creator's account. Never embed it in source.
+  var actual = Gmail.Users.getProfile("me").emailAddress;
+  if (!actual || actual.toLowerCase() !== p.GMAIL_ACCOUNT.toLowerCase()) {
+    throw new Error("google_account_mismatch");
   }
   return p;
 }

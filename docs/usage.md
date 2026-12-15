@@ -49,7 +49,7 @@ uv run python scripts/review.py <UUID> --category アカウント --urgency 中
 
 この部分は実アカウント未接続です。ソースと代替サービスでのテストは同梱しています。GASからlocalhostへ直接到達できないため、実連携には別途HTTPS環境が必要です。今回ホスティング・公開トンネル・Googleリソースは作成していません。
 
-1. 実メールが入らない検証用メールボックス、架空メール専用ラベル、非公開シート、単独GASプロジェクトを用意します。
+1. 指定したGoogleアカウントでログインし、架空メール専用ラベル、非公開シート、単独GASプロジェクトを用意します。既存の実メールは処理対象にしません。
 2. gas/Code.gsとgas/TriageCore.jsをGASエディターへ追加します。後者はTriageCore.gsという名前でも構いません。
 3. gas/appsscript.jsonをマニフェストへ反映し、Advanced Gmail Serviceを有効にします。標準GCPプロジェクトではGmail APIも有効化します。[Google公式手順](https://developers.google.com/apps-script/advanced/gmail)
 4. 下記Script Propertiesを管理者が直接登録します。Jevキーは登録しません。
@@ -61,10 +61,15 @@ uv run python scripts/review.py <UUID> --category アカウント --urgency 中
 | --- | --- |
 | API_BASE_URL | 検証用HTTPSオリジン。パス・末尾スラッシュ・ユーザー情報なし |
 | API_AUTH_TOKEN | サーバーの内部API用キーと一致する値 |
+| GMAIL_ACCOUNT | Gmail受信・GAS実行に使う指定アカウント。実アドレスはScript Propertiesだけに設定 |
 | SPREADSHEET_ID | 非公開の検証用シートID |
 | GMAIL_LABEL | 架空メール専用ラベル。英数字・_/-のみ |
 | SYNTHETIC_SENDER | 架空メール専用送信元のアドレス |
 | SYNTHETIC_DATA_ACK | true。架空データだけであることを管理者が確認 |
+
+GASの設定・処理・トリガー作成前に、Gmailの実行アカウントとGMAIL_ACCOUNTを照合します。一致しなければ、メール取得・シート操作・API送信を開始しません。GASプロジェクトとトリガーは指定アカウントで作成してください。[公式getProfile仕様](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile)
+
+実アドレスはGitHubのソース・README・PR・コミットメッセージへ記載しません。ローカルの指定先はGit管理外の.local/google-account.jsonに保存し、必要な実値をGoogleの非公開設定へ直接登録します。GMAIL_ACCOUNTは受信・実行アカウント、SYNTHETIC_SENDERは架空メールの送信者で、役割は別です。
 
 対象は、過去30日・受信トレイ内・指定ラベル・指定送信元・件名が[TRIAGE-DEMO]で始まるメールです。本文は「検証用の架空問い合わせです。」で始めます。送信済み、添付、HTMLだけのメール、条件不一致は送信しません。Gmail APIでメッセージ単位に処理します。[公式messages.list仕様](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list)
 

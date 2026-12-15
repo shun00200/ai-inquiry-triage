@@ -37,6 +37,7 @@ class Sheet {
 function environment() {
   const properties = new Map(Object.entries({
     SYNTHETIC_DATA_ACK: 'true', SYNTHETIC_SENDER: 'synthetic@example.invalid',
+    GMAIL_ACCOUNT: 'operator@example.invalid',
     SPREADSHEET_ID: 'synthetic-sheet', GMAIL_LABEL: 'AI_TRIAGE_DEMO',
     API_AUTH_TOKEN: 'synthetic-api-auth-token-for-tests-only', API_BASE_URL: 'https://example.invalid'
   }));
@@ -63,7 +64,7 @@ function environment() {
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock: () => {}})},
     SpreadsheetApp: {openById: () => ({getSheetByName: name => sheets[name]}), flush: () => {}},
     CacheService: {getScriptCache: () => ({get: key => cache.get(key), put: (k, v) => cache.set(k, v)})},
-    Gmail: {Users: {Messages: {
+    Gmail: {Users: {getProfile: () => ({emailAddress: properties.get('GMAIL_ACCOUNT')}), Messages: {
       list: () => ({messages: [{id: message.id}], nextPageToken: 'next-page'}),
       get: () => message
     }}},
@@ -130,4 +131,24 @@ test('configuration rejects plaintext HTTP before network access', () => {
   const env = environment(); env.properties.set('API_BASE_URL', 'http://example.invalid');
   env.sandbox.processInquiries();
   assert.equal(env.calls.length, 0); assert.deepEqual(env.logs, ['triage_run_failed']);
+});
+
+test('wrong Google account stops before mailbox, spreadsheet, or backend access', () => {
+  const env = environment();
+  env.sandbox.Gmail.Users.getProfile = () => ({emailAddress: 'different@example.invalid'});
+  env.sandbox.Gmail.Users.Messages.list = () => assert.fail('Mailbox must not be read');
+  env.sandbox.SpreadsheetApp.openById = () => assert.fail('Spreadsheet must not be opened');
+  env.sandbox.processInquiries();
+  assert.equal(env.calls.length, 0);
+  assert.deepEqual(env.logs, ['triage_run_failed']);
+  assert.throws(() => env.sandbox.setupTriage(), /triage_setup_failed/);
+  assert.throws(() => env.sandbox.installTriageTrigger(), /google_account_mismatch/);
+});
+
+test('missing expected account stops before even requesting the Google identity', () => {
+  const env = environment(); env.properties.delete('GMAIL_ACCOUNT');
+  env.sandbox.Gmail.Users.getProfile = () => assert.fail('Invalid configuration must not call Google');
+  env.sandbox.processInquiries();
+  assert.equal(env.calls.length, 0);
+  assert.deepEqual(env.logs, ['triage_run_failed']);
 });

@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -31,6 +32,16 @@ class InquiryInput(StrictModel):
     received_at: AwareDatetime
     subject: str = Field(default="", max_length=200)
     body: str = Field(min_length=1, max_length=10_000)
+
+    @field_validator("received_at", mode="before")
+    @classmethod
+    def rfc3339_only(cls, value):
+        if isinstance(value, datetime):
+            return value
+        pattern = r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})"
+        if not isinstance(value, str) or not re.fullmatch(pattern, value):
+            raise ValueError("received_at must be an RFC 3339 timestamp")
+        return value
 
     @field_validator("subject", "body", mode="before")
     @classmethod

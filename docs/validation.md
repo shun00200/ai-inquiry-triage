@@ -15,7 +15,7 @@
 | 検証 | 結果 |
 | --- | --- |
 | ruff check / format | 合格 |
-| pytest | 68件合格、スキップなし |
+| pytest | 70件合格、スキップなし |
 | Python appカバレッジ | 行カバレッジ95%（main.py除外。ブランチ網羅率ではない） |
 | GASのNode.jsテスト | 11件合格。純粋ロジック6件、Code.gs代替サービス5件 |
 | Alembic upgrade head / check | 初期作成成功、モデル差分なし |

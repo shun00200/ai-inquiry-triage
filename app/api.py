@@ -61,9 +61,10 @@ class RequestGuard:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
-            body.extend(message.get("body", b""))
-            if len(body) > 65_536:
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > 65_536:
                 return await reject("payload_too_large", 413)
+            body.extend(chunk)
             if not message.get("more_body", False):
                 break
         consumed = False

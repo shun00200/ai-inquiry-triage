@@ -90,6 +90,8 @@ def test_authentication_covers_api_and_openapi(client, inquiry, headers):
         {"body": "あ" * 10_001},
         {"subject": "あ" * 201},
         {"received_at": "2026-12-16T10:00:00"},
+        {"received_at": 1797373200},
+        {"received_at": "1797373200"},
         {"source": "other"},
         {"unknown": "sensitive-example"},
         {"source_message_id": "with spaces"},

@@ -11,7 +11,7 @@ ECサイト・Webサービスを運営する中小企業の一次対応を支援
 | FastAPI受付・認証・入力検証 | 実装・ローカル検証済み |
 | PostgreSQL保存・migration・重複防止 | 実装・実DBテスト済み |
 | 部署決定・要確認・人の確定 | 実装・モックで検証済み |
-| GASのGmail取得・Sheets同期 | 実装・代替Googleサービスでテスト済み。実アカウント未接続 |
+| GASのGmail取得・Sheets同期 | 実装・Googleへ設置済み。初回OAuth承認待ち。実メールからの処理は未検証 |
 | Jev公式APIアダプター | 実装・HTTPモックでテスト済み。実API未接続・精度未評価 |
 | GitHub Actions | Dockerを使わない静的検査・PostgreSQL統合テストを定義 |
 
@@ -59,6 +59,17 @@ uv run python scripts/demo.py
 ```bash
 uv run python scripts/local_postgres.py stop
 ```
+
+## 無料の検証用HTTPS
+
+Cloudflare Quick Tunnelで、このPCのAPIを認証付きHTTPSへ接続できます。常時稼働のホスティングではありません。Cloudflaredを公式配布またはHomebrewでインストールし、ローカルセットアップ・migration後に実行します。
+
+```bash
+uv run python scripts/https_demo.py start
+uv run python scripts/https_demo.py status
+```
+
+接続先とGAS向け設定はGit管理外の.local/に保存されます。再起動でURLが変わるためGASのAPI_BASE_URLも更新します。停止は `uv run python scripts/https_demo.py stop` です。停止前にGASの定期トリガーも止めてください。[詳細手順](docs/https-demo.md)
 
 ## テスト
 

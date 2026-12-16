@@ -33,6 +33,23 @@ def main():
     if account_file.exists():
         accounts = json.loads(account_file.read_text())
         secrets.extend(accounts.get(key) for key in ("gmail_account", "gas_account"))
+    for filename, keys in (
+        (
+            "gas-script-properties.json",
+            (
+                "API_BASE_URL",
+                "API_AUTH_TOKEN",
+                "GMAIL_ACCOUNT",
+                "SYNTHETIC_SENDER",
+                "SPREADSHEET_ID",
+            ),
+        ),
+        ("google-resources.json", ("script_id", "spreadsheet_id")),
+    ):
+        private_file = ROOT / ".local" / filename
+        if private_file.exists():
+            private_values = json.loads(private_file.read_text())
+            secrets.extend(private_values.get(key) for key in keys)
     patterns = [
         r"gh[pousr]_[A-Za-z0-9]{20,}",
         r"github_pat_[A-Za-z0-9_]{20,}",

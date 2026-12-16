@@ -2,7 +2,11 @@
 
 ECサイト・Webサービスを運営する中小企業の一次対応を支援するポートフォリオMVPです。6カテゴリ・3段階の緊急度を判定し、担当部署または人による確認窓口へ振り分けます。
 
-**Docker不要。Python仮想環境とローカルPostgreSQLで動作します。初期状態は架空データ用のモックで、外部AI通信は無効です。**
+**Docker不要。Python仮想環境とローカルPostgreSQLで動作します。現在の検証環境ではJev実API（jev-1.14.0）を使用し、外部AI通信が有効です。**
+
+2026-12-16に実接続を確認しました。対象は架空の問い合わせに限定し、件名・本文をTypeSafeの公式APIへ送信して分類します。APIキーはリポジトリ外の非公開設定で管理します。
+
+新規インストール時の安全な初期値は`mock`で、外部AI通信は無効です。実際の検証環境では、キー登録後に`--classifier jev`を明示してJevモードを有効化しています。[Jevの設定・切替手順](docs/jev-setup.md)を参照してください。
 
 ## 実装状況
 
@@ -15,9 +19,9 @@ ECサイト・Webサービスを運営する中小企業の一次対応を支援
 | Jev公式API接続 | 実キーでの疎通と、新規架空メールのGmail→Jev→DB・シート保存を確認。モデルjev-1.14.0。統計的な精度評価は未実施 |
 | GitHub Actions | Dockerを使わない静的検査・PostgreSQL統合テストを定義 |
 
-モックはキーワードに反応するデモ用処理です。返す確率は固定値で、AIの精度・確信を示しません。返信生成、返金・注文操作、部署への通知、本番デプロイは対象外です。
+任意のモックモードはキーワードに反応するデモ用処理です。モックが返す確率は固定値で、AIの精度・確信を示しません。Jevモードでは実APIの返却確率・confidenceを使用します。返信生成、返金・注文操作、部署への通知、本番デプロイは対象外です。
 
-2026-12-16の検証用実行環境はJevモードへ切り替え済みです。新規架空メールを実APIで分類し、シートのprovider=jevを確認しました。新規インストール時の初期値は引き続きmockです。既存のモック結果は保持します。
+新規架空メールを実APIで分類し、シートのprovider=jevを確認しました。通常の再送では保存済み結果を再利用します。指定された既存のモック結果2件も、元結果を非公開バックアップに残してJevで再判定し、同じUUIDの結果を更新しました。
 
 ## システム構成
 
@@ -26,8 +30,8 @@ flowchart LR
     Gmail[専用Gmail / 架空メール] --> GAS[GAS / 定期取得]
     GAS -->|HTTPS + API認証| API[FastAPI / Python venv]
     API --> Logic[Python / 判定・部署ルール]
-    Logic --> Mock[モック / 初期モード]
-    Logic -. 明示設定した架空データ検証だけ .-> Jev[Jev / 外部API]
+    Logic --> Jev[Jev実API / 現在の検証環境]
+    Logic -. 新規導入時の初期値 .-> Mock[モック / 外部AI通信なし]
     API --> DB[(ローカルPostgreSQL)]
     API -->|保存済み結果| GAS
     GAS --> Sheets[非公開Sheets / 一覧・要確認]
@@ -35,7 +39,7 @@ flowchart LR
 
 DBを正本とし、GASが保存済み結果をIDでシートへupsertします。再送・同時受付で判定の二重実行を防ぎ、シート書き込み失敗後も復旧できます。高緊急度・その他・低確率・AI障害は確認窓口へ回します。
 
-## ローカルで試す
+## ローカルで試す（モック・外部AI通信なし）
 
 必要環境：Python 3.13、uv、PostgreSQL 16または17、Node.js 22（GASテスト用）。ローカル検証環境はPython 3.13.5 / PostgreSQL 17.12 / Node.js 22.22.3です。
 
@@ -64,10 +68,10 @@ uv run python scripts/local_postgres.py stop
 
 ## 無料の検証用HTTPS
 
-Cloudflare Quick Tunnelまたはlocalhost.runで、このPCのAPIを認証付きHTTPSへ接続できます。常時稼働のホスティングではありません。検証時はlocalhost.runを使用しました。ローカルセットアップ・migration後に実行します。
+Cloudflare Quick Tunnelまたはlocalhost.runで、このPCのAPIを認証付きHTTPSへ接続できます。常時稼働のホスティングではありません。検証時はlocalhost.runを使用しました。現在の検証環境と同じJev構成を起動する場合は、ローカルセットアップ・migration・[Jevキー登録](docs/jev-setup.md)後に実行します。
 
 ```bash
-uv run python scripts/https_demo.py start --provider localhost-run
+uv run python scripts/https_demo.py start --provider localhost-run --classifier jev
 uv run python scripts/https_demo.py status
 ```
 

@@ -95,3 +95,24 @@ def test_pinned_ssh_uses_no_personal_credentials(monkeypatch, tmp_path):
 def test_provider_specific_process_marker():
     assert https_demo.tunnel_marker({}).endswith("/tunnel.log")
     assert https_demo.tunnel_marker({"provider": "localhost-run"}).endswith("/ssh-known-hosts")
+
+
+def test_jev_start_aborts_before_starting_any_process_without_key(tmp_path, monkeypatch):
+    import sys
+
+    from app.jev_runtime import JevSetupError
+
+    monkeypatch.setattr(https_demo, "LOCAL", tmp_path)
+    monkeypatch.setattr(https_demo, "STATE", tmp_path / "runtime.json")
+    monkeypatch.setattr(sys, "argv", ["https_demo.py", "start", "--classifier", "jev"])
+
+    def missing(mode):
+        assert mode == "jev"
+        raise JevSetupError("jev_credentials_missing_run_configure")
+
+    monkeypatch.setattr(https_demo, "classifier_environment", missing)
+    monkeypatch.setattr(
+        https_demo.subprocess, "Popen", lambda *a, **kw: pytest.fail("No process may start")
+    )
+    with pytest.raises(JevSetupError, match="credentials_missing"):
+        https_demo.main()

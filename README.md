@@ -12,10 +12,12 @@ ECサイト・Webサービスを運営する中小企業の一次対応を支援
 | PostgreSQL保存・migration・重複防止 | 実装・実DBテスト済み |
 | 部署決定・要確認・人の確定 | 実装・モックで検証済み |
 | GASのGmail取得・Sheets同期 | 非公開Google環境で架空メール3件をDB・シートまで検証済み。5分間隔の自動同期も確認 |
-| Jev公式APIアダプター | 実装・HTTPモックでテスト済み。実API未接続・精度未評価 |
+| Jev公式API接続 | 実キーでの疎通と、新規架空メールのGmail→Jev→DB・シート保存を確認。モデルjev-1.14.0。統計的な精度評価は未実施 |
 | GitHub Actions | Dockerを使わない静的検査・PostgreSQL統合テストを定義 |
 
 モックはキーワードに反応するデモ用処理です。返す確率は固定値で、AIの精度・確信を示しません。返信生成、返金・注文操作、部署への通知、本番デプロイは対象外です。
+
+2026-12-16の検証用実行環境はJevモードへ切り替え済みです。新規架空メールを実APIで分類し、シートのprovider=jevを確認しました。新規インストール時の初期値は引き続きmockです。既存のモック結果は保持します。
 
 ## システム構成
 
@@ -71,6 +73,17 @@ uv run python scripts/https_demo.py status
 
 接続先とGAS向け設定はGit管理外の.local/に保存されます。再起動でURLが変わるためGASのAPI_BASE_URLも更新します。停止は `uv run python scripts/https_demo.py stop` です。停止前にGASの定期トリガーも止めてください。[詳細手順](docs/https-demo.md)
 
+## Jevを利用する
+
+公式キーを端末へ非表示入力し、リポジトリ外に保存します。GAS・シート・GitHubへキーを登録する必要はありません。
+
+```bash
+uv run python scripts/jev.py configure
+uv run python scripts/jev.py check --allow-egress --synthetic-only
+```
+
+稼働中のモックAPI・トンネルを停止後、`uv run python scripts/https_demo.py start --provider localhost-run --classifier jev`でJevを選びます。新しいURLをGASへ反映し、新規の架空メールでproviderがjevになることを確認します。既存のモック結果は再分類しません。[安全なキー登録・切替手順](docs/jev-setup.md)を参照してください。キー未設定ではJev起動を止め、モックへ黙って切り替えません。
+
 ## テスト
 
 ```bash
@@ -112,6 +125,7 @@ health以外は内部用Bearer認証が必要です。Swagger UIは無効で、[
 - [API仕様書](docs/api-spec.md)
 - [開発計画・テスト方針](docs/development-plan.md)
 - [Jev公式情報の確認記録](docs/jev-research.md)
+- [Jev実APIのキー登録・疎通・起動手順](docs/jev-setup.md)
 - [利用手順書・Google連携設定](docs/usage.md)
 - [検証記録・未確認事項](docs/validation.md)
 

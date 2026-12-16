@@ -17,6 +17,8 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
+from app.jev_runtime import JevSetupError, classifier_environment
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
 STATE = LOCAL / "https-runtime.json"
@@ -124,6 +126,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "stop", "status"])
     parser.add_argument("--provider", choices=["cloudflare", "localhost-run"], default="cloudflare")
+    parser.add_argument("--classifier", choices=["mock", "jev"], default="mock")
     args = parser.parse_args()
     LOCAL.mkdir(mode=0o700, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
@@ -136,6 +139,7 @@ def main():
         )
         ready = all(active.values()) and verify_https(state.get("api_base_url", ""))
         print("HTTPS readiness:", "reachable" if ready else "unavailable")
+        print("Classifier:", state.get("classifier_mode", "mock"))
         print("Private endpoint and process state: .local/https-runtime.json")
         return
     if args.action == "stop":
@@ -153,10 +157,13 @@ def main():
         print("Also stop the GAS trigger if the demo will remain offline")
         return
     if all(active.values()):
+        if args.classifier != state.get("classifier_mode", "mock"):
+            raise RuntimeError("Stop the existing runtime before changing classifier mode")
         print("HTTPS demo is already running; see the private runtime file")
         return
     if any(active.values()):
         raise RuntimeError("Partial runtime found; run stop before starting a new URL")
+    classifier_env = classifier_environment(args.classifier)
     binary = shutil.which("ssh" if args.provider == "localhost-run" else "cloudflared")
     if not binary:
         raise RuntimeError(
@@ -181,9 +188,7 @@ def main():
         **os.environ,
         "DATABASE_URL": config["DATABASE_URL"],
         "API_AUTH_TOKEN": config["API_AUTH_TOKEN"],
-        "CLASSIFIER_MODE": "mock",
-        "ALLOW_JEV_EGRESS": "false",
-        "JEV_SYNTHETIC_ONLY_ACK": "false",
+        **classifier_env,
     }
     private_write(LOCAL / "api.log", "")
     with (LOCAL / "api.log").open("a") as log:
@@ -209,7 +214,12 @@ def main():
             stderr=log,
             start_new_session=True,
         )
-    state = {"api_pid": process.pid, "status": "starting", "provider": args.provider}
+    state = {
+        "api_pid": process.pid,
+        "status": "starting",
+        "provider": args.provider,
+        "classifier_mode": args.classifier,
+    }
     private_write(STATE, json.dumps(state))
     with httpx.Client(trust_env=False, timeout=3) as client:
         for _ in range(40):
@@ -281,7 +291,11 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, httpx.HTTPError, subprocess.TimeoutExpired) as error:
-        message = str(error) if isinstance(error, RuntimeError) else "HTTPS operation failed"
+    except (RuntimeError, JevSetupError, httpx.HTTPError, subprocess.TimeoutExpired) as error:
+        message = (
+            str(error)
+            if isinstance(error, (RuntimeError, JevSetupError))
+            else "HTTPS operation failed"
+        )
         print(message, file=sys.stderr)
         raise SystemExit(1) from None

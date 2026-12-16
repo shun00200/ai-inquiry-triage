@@ -11,7 +11,7 @@ ECサイト・Webサービスを運営する中小企業の一次対応を支援
 | FastAPI受付・認証・入力検証 | 実装・ローカル検証済み |
 | PostgreSQL保存・migration・重複防止 | 実装・実DBテスト済み |
 | 部署決定・要確認・人の確定 | 実装・モックで検証済み |
-| GASのGmail取得・Sheets同期 | 非公開Google環境で架空メール3件をDB・シートまで検証済み。5分間隔トリガーを登録 |
+| GASのGmail取得・Sheets同期 | 非公開Google環境で架空メール3件をDB・シートまで検証済み。5分間隔の自動同期も確認 |
 | Jev公式APIアダプター | 実装・HTTPモックでテスト済み。実API未接続・精度未評価 |
 | GitHub Actions | Dockerを使わない静的検査・PostgreSQL統合テストを定義 |
 

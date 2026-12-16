@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+jev.env
 secrets/
 credentials/
 private/

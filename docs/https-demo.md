@@ -16,7 +16,7 @@ uv run python scripts/https_demo.py start
 uv run python scripts/https_demo.py status
 ```
 
-APIは127.0.0.1:8000、PostgreSQLは127.0.0.1:55432で待ち受け、CloudflaredがAPIだけをHTTPSへ接続します。DBの外部公開はしません。Jevは強制的に無効・モックに固定し、アクセスログを出しません。
+APIは127.0.0.1:8000、PostgreSQLは127.0.0.1:55432で待ち受け、トンネルがAPIだけをHTTPSへ接続します。DBの外部公開はしません。初期値ではJevを無効・モックに固定し、アクセスログを出しません。[Jev設定手順](jev-setup.md)に沿ってキーを登録し、起動時に`--classifier jev`を指定した場合だけ公式APIを使用します。
 
 スクリプトは専用プロセスを起動し、PIDとコマンドの目印を確認して管理します。8000番が別プロセスに使われている場合は、そのサービスを誤って公開しないよう中止します。OS起動時の自動起動には設定しません。
 

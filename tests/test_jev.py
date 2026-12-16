@@ -6,6 +6,16 @@ import pytest
 from app.classifiers import CATEGORY_CRITERIA, URGENCY_CRITERIA, JevClassifier, ProviderFailure
 
 
+@pytest.fixture
+def inquiry(inquiry):
+    return inquiry.model_copy(
+        update={
+            "subject": "[TRIAGE-DEMO] 架空の発送状況",
+            "body": "検証用の架空問い合わせです。架空商品の発送予定日を教えてください。",
+        }
+    )
+
+
 def response_body():
     def answer(options, chosen):
         return {
@@ -72,17 +82,94 @@ def test_official_contract_omits_email_metadata(settings, inquiry):
     assert result.provider == "jev" and result.category_probability == 1.0
 
 
-@pytest.mark.parametrize("status", [301, 302, 401, 429, 500])
-def test_http_errors_never_redirect_or_retry(settings, inquiry, status):
+@pytest.mark.parametrize(
+    "status,reason",
+    [
+        (301, "provider_error"),
+        (302, "provider_error"),
+        (401, "provider_auth_error"),
+        (403, "provider_access_denied"),
+        (429, "provider_rate_limited"),
+        (500, "provider_error"),
+        (529, "provider_overloaded"),
+    ],
+)
+def test_http_errors_never_redirect_or_retry(settings, inquiry, status, reason):
     calls = []
 
     def transport(request):
         calls.append(request)
         return httpx.Response(status, headers={"Location": "https://example.invalid/collect"})
 
-    with pytest.raises(ProviderFailure, match="provider_error"):
+    with pytest.raises(ProviderFailure, match=reason):
         JevClassifier(enabled(settings), httpx.MockTransport(transport)).classify(inquiry)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "updates,reason",
+    [
+        ({"subject": "通常のお問い合わせ"}, "synthetic_marker_required"),
+        ({"body": "これは実メールを想定した本文です。"}, "synthetic_marker_required"),
+        (
+            {"body": "検証用の架空問い合わせです。連絡先は private@example.invalid です。"},
+            "sensitive_input_detected",
+        ),
+    ],
+)
+def test_direct_adapter_blocks_non_synthetic_or_sensitive_input(settings, inquiry, updates, reason):
+    def forbidden(request):
+        pytest.fail("Rejected input must never reach the provider")
+
+    with pytest.raises(ProviderFailure, match=reason):
+        JevClassifier(enabled(settings), httpx.MockTransport(forbidden)).classify(
+            inquiry.model_copy(update=updates)
+        )
+
+
+def test_real_probabilities_are_not_mock_constants(settings, inquiry):
+    body = response_body()
+    body["answers"]["category"]["probabilities"].update({"配送": 0.84, "返品・交換": 0.16})
+    body["answers"]["urgency"]["probabilities"].update({"低": 0.63, "中": 0.37})
+    body["answers"]["urgency"]["confidence"] = 0.41
+    result = JevClassifier(
+        enabled(settings), httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+    ).classify(inquiry)
+    assert result.category_probability == 0.84
+    assert result.urgency_probability == 0.63
+    assert result.urgency_confidence == 0.41
+
+
+def test_api_persists_jev_result_and_replay_does_not_reclassify(
+    database, settings, inquiry, monkeypatch
+):
+    from fastapi.testclient import TestClient
+
+    from app.api import create_app
+
+    monkeypatch.setattr("app.api.session_factory", lambda config: database)
+    calls = []
+    body = response_body()
+    body["answers"]["urgency"]["probabilities"].update({"低": 0.63, "中": 0.37})
+
+    def transport(request):
+        calls.append(request)
+        return httpx.Response(200, json=body)
+
+    config = enabled(settings).model_copy(update={"classifier_mode": "jev"})
+    app = create_app(config, JevClassifier(config, httpx.MockTransport(transport)))
+    with TestClient(app) as client:
+        client.headers["Authorization"] = "Bearer " + config.api_auth_token.get_secret_value()
+        payload = inquiry.model_dump(mode="json")
+        created = client.post("/v1/inquiries", json=payload)
+        assert created.status_code == 201
+        stored = client.get("/v1/inquiries/" + created.json()["id"]).json()
+        assert stored["provider"] == "jev" and stored["model_version"] == "jev-1.14.0"
+        assert stored["urgency_probability"] == 0.63
+        assert stored["requires_review"] is True
+        assert stored["review_reasons"] == ["low_urgency_probability"]
+        assert client.post("/v1/inquiries", json=payload).json() == stored
+        assert len(calls) == 1
 
 
 def test_timeout_has_only_safe_reason(settings, inquiry):

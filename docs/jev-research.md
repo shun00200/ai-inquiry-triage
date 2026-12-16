@@ -47,3 +47,9 @@ SDKは導入せず公式HTTP契約に沿うアダプターを用意し、モデ�
 ## 実装後の安全設定
 
 CLASSIFIER_MODEはmock、ALLOW_JEV_EGRESSとJEV_SYNTHETIC_ONLY_ACKはfalse、キーは空が初期値です。アダプターを直接生成しても通信直前に設定を再確認します。接続先は公式ホスト固定で、プロキシ・リダイレクト・自動再試行を使いません。送信するstateは架空の件名・本文だけで、送信者・Gmail ID・受信日時は送りません。実APIは今回呼んでいません。
+
+## Jevモード起動への対応
+
+同日の再確認でも、[公式System One](https://docs.typesafe.ai/api/system-one)のBearer認証とstate・model・questions、[公式Models](https://docs.typesafe.ai/models)の固定モデルjev-1.14.0、[Confidence](https://docs.typesafe.ai/confidence)の選択確率とconfidenceの区別を採用しています。非公式の中継サービスには接続しません。
+
+以前のHTTPSスクリプトはモックを強制していましたが、`--classifier jev`で公式APIを選べるよう変更しました。キーの非表示登録、リポジトリ外保存、組み込み架空データだけの疎通コマンド、キー未設定での起動中止、Gitフックと履歴検査を追加しました。[設定・起動手順](jev-setup.md)を参照してください。実キーは取得・入力しておらず、実接続成功や日本語精度を検証済みとは扱いません。

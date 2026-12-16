@@ -9,7 +9,19 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from app.jev_runtime import credentials_path
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def has_key_assignment(content):
+    for line in content.splitlines():
+        match = re.match(r"^[+ ]?[ \t]*(?:export[ \t]+)?TYPESAFE_API_KEY[ \t]*=(.*)$", line)
+        if match:
+            value = match[1].strip()
+            if value and value not in {'""', "''"} and not value.startswith("#"):
+                return True
+    return False
 
 
 def main():
@@ -20,11 +32,18 @@ def main():
         .split("\0")
     )
     config = dotenv_values(ROOT / ".env")
+    external_key_path = credentials_path()
+    external_values = (
+        dotenv_values(external_key_path, interpolate=False)
+        if external_key_path.is_file() and not external_key_path.is_symlink()
+        else {}
+    )
     secrets = [
         config.get("API_AUTH_TOKEN"),
         config.get("TYPESAFE_API_KEY"),
         os.environ.get("API_AUTH_TOKEN"),
         os.environ.get("TYPESAFE_API_KEY"),
+        external_values.get("TYPESAFE_API_KEY"),
     ]
     password_file = ROOT / ".local" / "pg-password"
     if password_file.exists():
@@ -59,6 +78,30 @@ def main():
     ]
     errors = []
     count = 0
+
+    def has_secret(content):
+        return (
+            any(
+                value and len(value) >= 8 and value.casefold() in content.casefold()
+                for value in secrets
+            )
+            or any(re.search(pattern, content) for pattern in patterns)
+            or has_key_assignment(content)
+        )
+
+    if "--history" in sys.argv:
+        history = subprocess.run(
+            ["git", "log", "--all", "--format=fuller", "-p", "--no-ext-diff"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout.decode("utf-8", errors="replace")
+        if has_secret(history):
+            errors.append("private value detected in Git history; do not push")
+    if "--commit-message" in sys.argv:
+        message_path = Path(sys.argv[sys.argv.index("--commit-message") + 1])
+        if has_secret(message_path.read_text()):
+            errors.append("private value detected in commit message")
     for name in filter(None, names):
         path = Path(name)
         if (
@@ -82,7 +125,7 @@ def main():
             for value in secrets
         ):
             errors.append(f"local secret detected: {name}")
-        if any(re.search(pattern, content) for pattern in patterns):
+        if any(re.search(pattern, content) for pattern in patterns) or has_key_assignment(content):
             errors.append(f"credential pattern detected: {name}")
         if path.suffix == ".json":
             json.loads(content)

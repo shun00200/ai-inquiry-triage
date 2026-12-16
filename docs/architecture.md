@@ -15,17 +15,16 @@ flowchart TB
         API[FastAPI / 認証・検証]
         Service[Pythonサービス / 判定・確認・部署]
         Provider[Classifierインターフェース]
-        Mock[MockClassifier]
         DB[(PostgreSQL)]
         API --> Service
         Service --> Provider
-        Provider --> Mock
         Service --> DB
     end
     GAS -->|HTTPS / 独立したAPI用キー| API
     API -->|DB保存後の結果| GAS
-    Provider -. 初期無効 / 架空データのみ .-> Jev[Jev公式API / 外部送信先]
-    CI[GitHub Actions / 外部AI通信なし] -. 静的検査・実DBテスト .-> Server
+    Provider -->|架空の件名・本文| Jev[Jev公式API / カテゴリ・緊急度]
+    Jev -->|候補・確率・confidence| Provider
+    CI[GitHub Actions] -. 契約・業務ルール・実DBテスト .-> Server
 ```
 
 Python・FastAPIを中心に、SQLAlchemyとAlembicでDB操作とスキーマ更新を管理します。依存バージョンはuv.lockで固定。RedisやCeleryは使わず同期APIとし、Dockerを使用しません。
@@ -39,7 +38,7 @@ sequenceDiagram
     participant G as GAS
     participant A as FastAPI
     participant D as PostgreSQL
-    participant C as Classifier（初期はモック）
+    participant C as Jev APIアダプター
     participant S as Sheets
     G->>G: ScriptLock取得・対象メール選別
     G->>A: POST /v1/inquiries（同じメールID）
@@ -79,7 +78,7 @@ JevはSDKではなく公式HTTP APIを直接呼びます。接続3秒・その�
 
 同期失敗メールは未完了のIDとして再処理します。GASのローカル状態は補助であり、正本はDBです。シート行には最終同期時刻を持たせ、最近30日分の対象メールを分割再走査し、GETで保存済み結果を毎回最大10行ずつ再同期します。Script Propertiesへ本文や無期限のID一覧を蓄積しません。
 
-## データモデル案
+## データモデル
 
 MVPは`inquiries`と`classification_results`の2テーブルです。
 
@@ -106,16 +105,18 @@ MVPは`inquiries`と`classification_results`の2テーブルです。
 
 人の確定時に`department`を再計算し、`status=reviewed`・`requires_review=false`とします。MVPの確認者は単一の検証管理者で、個人別認証・詳細な監査履歴は後続課題です。本文を複製するAI生レスポンスやヘッダーは保存しません。
 
-シートの列案：問い合わせUUID、受信日時、カテゴリ候補、緊急度候補、選択確率、部署候補、現在の担当部署、要確認、確認理由、状態、確定カテゴリ、確定緊急度、provider、revision、最終同期時刻、メモ。件名・本文・送信者・メールID・秘密情報は転記しません。文字列は数式として評価されない方法で書き込みます。
+シートの列：問い合わせUUID、受信日時、カテゴリ候補、緊急度候補、選択確率、部署候補、現在の担当部署、要確認、確認理由、状態、確定カテゴリ、確定緊急度、provider、revision、最終同期時刻、メモ。件名・本文・送信者・メールID・秘密情報は転記しません。文字列は数式として評価されない方法で書き込みます。
 
-## 実行環境の段階
+## 検証環境
 
-1. ローカル：uvの仮想環境でAPIを起動し、直接起動するPostgreSQLへ接続。専用クラスタは127.0.0.1:55432。架空入力で検証しJev通信なし。
-2. Google連携：単一の検証用HTTPS環境へAPIを置き、GASから到達させる。DBのポートはインターネット公開しない。
-3. 任意のAI検証：Jevの条件・権限・予算を確認し、架空データのみで明示的に有効化。
+- API：uvの仮想環境で127.0.0.1:8000に起動。localhost.runの一時HTTPS経路を介してGASから接続します。Cloudflare Quick Tunnelにも対応します。
+- DB：ローカルの専用PostgreSQLクラスタを127.0.0.1:55432に起動。DBのポートはインターネット公開しません。
+- AI：サーバーからJev公式APIへ接続し、モデルjev-1.14.0で架空の件名・本文を分類します。
+- Google：単一の検証用アカウント、専用ラベル、非公開GAS・Sheetsを使用します。
+- CI：Ubuntu上に直接インストールしたPostgreSQLと代替応答で検証します。テスト用プロバイダーの設定は[利用手順](usage.md#テスト用プロバイダー)を参照してください。
 
-ホスティング先と費用は未選定です。今回デプロイや公開トンネルは作成しません。CIではUbuntu上に直接インストールしたPostgreSQLでテストします。Dockerビルドは行いません。デプロイは対象外です。
+PCの停止・スリープやトンネルの切断でGASから到達できなくなります。一時URLの更新・復旧は[HTTPS手順](https-demo.md)で扱います。常設ホスティングと自動デプロイは対象外です。
 
 ## 実装上の補足
 
-APIはリポジトリ層にDB操作を集約し、HTTP・業務ルール・プロバイダーを分離しています。シートはコードを同梱し代替環境で検証済みですが、Googleの実権限・トリガーは未検証です。[検証記録](validation.md)参照。
+APIはリポジトリ層にDB操作を集約し、HTTP・業務ルール・プロバイダーを分離しています。GoogleのOAuth承認、架空メール取得、Jev判定、DB・シート保存、5分間隔トリガーの実行を確認しました。[検証記録](validation.md)参照。

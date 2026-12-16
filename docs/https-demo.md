@@ -6,27 +6,27 @@ DockerなしのローカルAPIとPostgreSQLを、無料トンネルでGASから�
 
 ## 初回の起動
 
-Cloudflaredを公式配布から準備します。macOSでは `brew install cloudflared` が利用できます。常駐サービスとしての登録はしません。
+SSHクライアントを準備し、[Jev接続手順](jev-setup.md)のキー登録を済ませます。以下は実接続を確認したlocalhost.runでの起動例です。
 
 ```bash
 uv sync --locked
 uv run python scripts/local_postgres.py start
 uv run alembic upgrade head
-uv run python scripts/https_demo.py start
+uv run python scripts/https_demo.py start --provider localhost-run --classifier jev
 uv run python scripts/https_demo.py status
 ```
 
-APIは127.0.0.1:8000、PostgreSQLは127.0.0.1:55432で待ち受け、トンネルがAPIだけをHTTPSへ接続します。DBの外部公開はしません。初期値ではJevを無効・モックに固定し、アクセスログを出しません。[Jev設定手順](jev-setup.md)に沿ってキーを登録し、起動時に`--classifier jev`を指定した場合だけ公式APIを使用します。
+APIは127.0.0.1:8000、PostgreSQLは127.0.0.1:55432で待ち受け、トンネルがAPIだけをHTTPSへ接続します。DBの外部公開はしません。`--classifier jev`でJev公式APIを使う判定プロセスを起動します。キーはリポジトリ外から読み込み、アクセスログは出力しません。
 
 スクリプトは専用プロセスを起動し、PIDとコマンドの目印を確認して管理します。8000番が別プロセスに使われている場合は、そのサービスを誤って公開しないよう中止します。OS起動時の自動起動には設定しません。
 
-## 無料サービスの代替経路
+## トンネルの選択
 
-Cloudflare側のURL作成制限やDNS障害が続く場合は、SSHクライアントだけで動くlocalhost.runを選択できます。切り替え前に、このプロジェクトの既存トンネルとAPIを停止します。
+localhost.runはSSHクライアントで動作します。Cloudflare Quick Tunnelを使う場合は公式配布のcloudflaredを準備し、起動時に`--provider cloudflare --classifier jev`を指定します。macOSでの導入例は`brew install cloudflared`です。常駐サービスには登録しません。切り替え前に、このプロジェクトの既存トンネルとAPIを停止します。
 
 ```bash
 uv run python scripts/https_demo.py stop
-uv run python scripts/https_demo.py start --provider localhost-run
+uv run python scripts/https_demo.py start --provider localhost-run --classifier jev
 uv run python scripts/https_demo.py status
 ```
 

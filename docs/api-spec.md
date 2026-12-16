@@ -27,8 +27,8 @@ FastAPIで実装済みのMVP契約です。JevのAPIそのものとは別です�
   "source": "gmail",
   "source_message_id": "synthetic-message-0001",
   "received_at": "2026-12-16T10:00:00+09:00",
-  "subject": "注文した商品の発送状況を確認したい",
-  "body": "架空の注文について、発送予定日を教えてください。急ぎではありません。"
+  "subject": "[TRIAGE-DEMO] 発送予定日の確認",
+  "body": "検証用の架空問い合わせです。商品の発送予定日を教えてください。急ぎではありません。"
 }
 ```
 
@@ -41,15 +41,15 @@ FastAPIで実装済みのMVP契約です。JevのAPIそのものとは別です�
   "id": "d69fd326-d1ed-4c93-b3bb-08d17e0d9001",
   "status": "classified",
   "received_at": "2026-12-16T01:00:00Z",
-  "provider": "mock",
-  "model_version": null,
+  "provider": "jev",
+  "model_version": "jev-1.14.0",
   "rule_version": "triage-v1",
   "category": "配送",
   "urgency": "低",
-  "category_probability": 0.95,
-  "urgency_probability": 0.92,
-  "category_confidence": null,
-  "urgency_confidence": null,
+  "category_probability": 0.96,
+  "urgency_probability": 0.89,
+  "category_confidence": 0.91,
+  "urgency_confidence": 0.83,
   "suggested_department": "物流・配送担当",
   "department": "物流・配送担当",
   "requires_review": false,
@@ -61,7 +61,7 @@ FastAPIで実装済みのMVP契約です。JevのAPIそのものとは別です�
 }
 ```
 
-`provider=mock`の確率はテスト用固定値であり、AIの性能や確信を表しません。応答に本文・件名・送信者・メッセージID・Jev生レスポンスは含めません。
+`provider=jev`では実APIの選択確率とconfidenceを記録します。両者は別の指標であり、実測の正解率を表すものではありません。テスト用の`provider=mock`は固定の代替値を返します。応答に本文・件名・送信者・メッセージID・Jev生レスポンスは含めません。
 
 Jev失敗時もDBへ保存できれば201です。`status=review_required`、`provider=unavailable`、カテゴリ・緊急度・各確率・confidence・モデル・候補部署はnull、`department=問い合わせ確認窓口`、`requires_review=true`とします。理由例は`provider_timeout`です。
 

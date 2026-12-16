@@ -28,6 +28,10 @@ logs/
 
 # Runtime and editor output
 .venv/
+.local/
+.uv-cache/
+coverage.xml
+dist/
 __pycache__/
 *.py[cod]
 .pytest_cache/

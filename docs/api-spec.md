@@ -1,6 +1,6 @@
-# API仕様案
+# API仕様書
 
-FastAPIで実装する予定の契約です。JevのAPIそのものとは別です。実装後にOpenAPIと突き合わせて確定します。
+FastAPIで実装済みのMVP契約です。JevのAPIそのものとは別です。認証付きGET /openapi.jsonで機械可読仕様を取得できます。Swagger UIは無効です。
 
 ## 共通
 
@@ -13,6 +13,7 @@ FastAPIで実装する予定の契約です。JevのAPIそのものとは別で�
 | メソッド・パス | 用途 | 正常応答 |
 | --- | --- | --- |
 | GET /health | 起動・DB疎通。AIには接続しない | 200（DB不可は503） |
+| GET /openapi.json | 認証付きAPIスキーマ | 200 |
 | POST /v1/inquiries | 受付、判定、DB保存。同一メールの再送にも使用 | 新規201、保存済み200、処理中202 |
 | GET /v1/inquiries/{id} | 最新状態と結果取得 | 200 |
 | PATCH /v1/inquiries/{id}/review | 人による判定確定 | 200 |
@@ -31,7 +32,7 @@ FastAPIで実装する予定の契約です。JevのAPIそのものとは別で�
 }
 ```
 
-`source`はMVPでは`gmail`固定。メッセージIDは1〜128文字、件名は0〜200文字、本文は空白のみ不可・1〜10,000文字。件名や本文への実データ入力は認めません。合成データであることをフラグだけで技術的に保証できないため、専用メールボックスと管理運用で制限します。
+`source`はMVPでは`gmail`固定。メッセージIDは英数字・ハイフン・アンダースコアの1〜128文字、件名は0〜200文字、本文は空白のみ不可・1〜10,000文字。件名や本文への実データ入力は認めません。合成データであることをフラグだけで技術的に保証できないため、専用メールボックスと管理運用で制限します。
 
 通常の結果例（確率は説明用）：
 
@@ -100,3 +101,9 @@ POSTと同じ結果スキーマを返します。処理中は上記の簡易ス�
 確認理由の候補：`low_category_probability`、`low_urgency_probability`、`other_category`、`high_urgency`、`insufficient_context`、`unsupported_input`、`suspicious_input`、`sensitive_input_detected`、`provider_disabled`、`provider_unconfigured`、`provider_timeout`、`provider_error`、`invalid_provider_response`、`processing_interrupted`。生の上流エラー文字列は保存・返却しません。
 
 未判定を要確認として受け付ける場合と、入力形式が壊れているため422で拒否する場合を分けます。401・409・413・422はGASで無限再送せず、本文を含めない処理失敗一覧で管理者が確認します。202・通信障害・503のみ上限付きで再送します。
+
+## 補足
+
+受信日時・確認日時はUTCで返します。元の判定はproviderでmock/jev/unavailableを区別します。HTTPエラー・検証エラー・DB障害は入力値を含めない形式へ整形します。想定外エラーは500 internal_errorです。
+
+実装は[app/api.py](../app/api.py)、入出力の型は[app/schemas.py](../app/schemas.py)を参照してください。

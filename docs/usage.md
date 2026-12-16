@@ -47,7 +47,7 @@ uv run python scripts/review.py <UUID> --category アカウント --urgency 中
 
 ## Gmail・Sheetsの実連携
 
-検証用GASプロジェクト・非公開シート・専用ラベルとフィルタを作成済みです。初回OAuth承認待ちで、Gmailからの一連の処理はまだ実行していません。GASからlocalhostへ直接到達できないため、今回は[無料の検証用HTTPS](https-demo.md)を使用します。以下は設定・再作成手順です。実URL・Googleの実ID・アドレスは.local/とGoogle側の非公開設定だけに保存します。
+検証用GASプロジェクト・非公開シート・専用ラベルとフィルタを作成し、OAuth承認後に架空メール3件でGmail→API→DB・シートの一連の処理を確認しました。5分間隔のトリガーも登録済みです。GASからlocalhostへ直接到達できないため、今回は[無料の検証用HTTPS](https-demo.md)を使用します。以下は設定・再作成手順です。実URL・Googleの実ID・アドレスは.local/とGoogle側の非公開設定だけに保存します。
 
 1. 指定したGoogleアカウントでログインし、架空メール専用ラベル、非公開シート、単独GASプロジェクトを用意します。既存の実メールは処理対象にしません。
 2. gas/Code.gsとgas/TriageCore.jsをGASエディターへ追加します。後者はTriageCore.gsという名前でも構いません。
@@ -73,6 +73,8 @@ GASの設定・処理・トリガー作成前に、Gmailの実行アカウント
 
 対象は、過去30日・受信トレイ内・指定ラベル・指定送信元・件名が[TRIAGE-DEMO]で始まるメールです。本文は「検証用の架空問い合わせです。」で始めます。送信済み、添付、HTMLだけのメール、条件不一致は送信しません。Gmail APIでメッセージ単位に処理します。[公式messages.list仕様](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list)
 
+Advanced Gmail Serviceが返す本文のバイト配列をUTF-8へ変換します。REST形式のテストデータに含まれるBase64URL文字列にも対応します。
+
 1回につき取得最大10件・既存行再同期最大10件。ページトークンとカーソルで順に処理します。約4分を目安に次回へ持ち越しますが、通信中断時間の厳密な保証ではありません。
 
 シートはUUIDと判定項目のみで、件名・本文・送信者・Gmail IDを転記しません。編集はメモ列のみとし、人の確定はAPIで行って再同期します。
@@ -88,7 +90,7 @@ GASの設定・処理・トリガー作成前に、Gmailの実行アカウント
 | シート書き込み失敗 | 成功キャッシュを作らず再実行。同じUUIDの行を更新 |
 | 401・409・422等 | Failuresへ固定コードを記録して再送停止。原因解消後に該当失敗行を削除 |
 | 202・通信失敗・429・5xx | 最大8回のGAS実行で再試行。その後retry_exhaustedで手動確認 |
-| トリガー全体失敗 | 固定コードtriage_run_failedを確認。生エラーや本文をログへ追加しない |
+| トリガー全体失敗 | triage_run_failed:処理段階を確認。configuration、gmail_list、payload等の固定値だけを記録し、生エラーや本文をログへ追加しない |
 | Gmailページトークン無効 | トークンを破棄し次回先頭から再走査。IDで重複防止 |
 
 FailuresのキーはGmail IDのSHA-256です。手動再試行では該当失敗行を削除し、成功キャッシュが失効するまで最大6時間待つか、管理者が該当キャッシュを削除します。機密を含むデバッグログは追加しません。

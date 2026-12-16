@@ -1,6 +1,8 @@
 """Manage a temporary authenticated HTTPS demo. No system service or paid account."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -18,6 +20,8 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
 STATE = LOCAL / "https-runtime.json"
+ENDPOINT_PATTERN = r"https://[a-z0-9-]+\.(?:trycloudflare\.com|(?:app\.)?lhr\.life|lhr\.rocks)"
+SSH_FINGERPRINT = "SHA256:pG6qrBxubYfWa1Zadu/V0NUgjEDiBds/7e2xzte/QNM"
 
 
 def private_write(path: Path, content: str):
@@ -36,9 +40,76 @@ def owned_process(pid, marker):
     return result.returncode == 0 and marker in result.stdout
 
 
+def tunnel_marker(state):
+    filename = "ssh-known-hosts" if state.get("provider") == "localhost-run" else "tunnel.log"
+    return str(LOCAL / filename)
+
+
+def ssh_command():
+    """Pin the official host key; never offer the user's SSH keys or agent."""
+    scanned = subprocess.run(
+        ["ssh-keyscan", "-T", "10", "-t", "ed25519", "localhost.run"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    keys = []
+    for line in scanned.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[:2] != ["localhost.run", "ssh-ed25519"]:
+            continue
+        try:
+            digest = hashlib.sha256(base64.b64decode(parts[2], validate=True)).digest()
+        except ValueError:
+            continue
+        fingerprint = "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
+        if fingerprint == SSH_FINGERPRINT:
+            keys.append(line)
+    if not keys:
+        raise RuntimeError("Official localhost.run SSH host key could not be verified")
+    known_hosts = LOCAL / "ssh-known-hosts"
+    private_write(known_hosts, "\n".join(keys) + "\n")
+    return [
+        "ssh",
+        "-F",
+        "/dev/null",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        f"UserKnownHostsFile={known_hosts}",
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
+        "-o",
+        "IdentityAgent=none",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "IdentityFile=/dev/null",
+        "-o",
+        "PasswordAuthentication=no",
+        "-o",
+        "KbdInteractiveAuthentication=no",
+        "-o",
+        "ServerAliveInterval=30",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-R",
+        "80:127.0.0.1:8000",
+        "nokey@localhost.run",
+    ]
+
+
 def verify_https(endpoint: str) -> bool:
     """Verify TLS and the public health/private API boundary without disclosing a token."""
-    if not re.fullmatch(r"https://[a-z0-9-]+\.trycloudflare\.com", endpoint):
+    if not re.fullmatch(ENDPOINT_PATTERN, endpoint):
         return False
     try:
         with httpx.Client(trust_env=False, follow_redirects=False, timeout=3) as client:
@@ -52,17 +123,19 @@ def verify_https(endpoint: str) -> bool:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "stop", "status"])
+    parser.add_argument("--provider", choices=["cloudflare", "localhost-run"], default="cloudflare")
     args = parser.parse_args()
     LOCAL.mkdir(mode=0o700, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
-    markers = {"api_pid": f"--app-dir {ROOT}", "tunnel_pid": str(LOCAL / "tunnel.log")}
+    markers = {"api_pid": f"--app-dir {ROOT}", "tunnel_pid": tunnel_marker(state)}
     active = {key: owned_process(state.get(key), marker) for key, marker in markers.items()}
     if args.action == "status":
         print(
             f"API={'running' if active['api_pid'] else 'stopped'}; "
             f"HTTPS={'running' if active['tunnel_pid'] else 'stopped'}"
         )
-        print("Readiness:", state.get("status", "stopped"))
+        ready = all(active.values()) and verify_https(state.get("api_base_url", ""))
+        print("HTTPS readiness:", "reachable" if ready else "unavailable")
         print("Private endpoint and process state: .local/https-runtime.json")
         return
     if args.action == "stop":
@@ -84,9 +157,12 @@ def main():
         return
     if any(active.values()):
         raise RuntimeError("Partial runtime found; run stop before starting a new URL")
-    binary = shutil.which("cloudflared")
+    binary = shutil.which("ssh" if args.provider == "localhost-run" else "cloudflared")
     if not binary:
-        raise RuntimeError("Install cloudflared from its official distribution first")
+        raise RuntimeError(
+            "Install the selected tunnel client from its official distribution first"
+        )
+    command = ssh_command() if args.provider == "localhost-run" else None
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", 8000)) == 0:
             raise RuntimeError("Port 8000 is already occupied; refusing to expose another process")
@@ -133,7 +209,7 @@ def main():
             stderr=log,
             start_new_session=True,
         )
-    state = {"api_pid": process.pid, "status": "starting"}
+    state = {"api_pid": process.pid, "status": "starting", "provider": args.provider}
     private_write(STATE, json.dumps(state))
     with httpx.Client(trust_env=False, timeout=3) as client:
         for _ in range(40):
@@ -151,7 +227,8 @@ def main():
     private_write(LOCAL / "tunnel.log", "")
     with (LOCAL / "tunnel.log").open("a") as log:
         tunnel = subprocess.Popen(
-            [
+            command
+            or [
                 binary,
                 "tunnel",
                 "--config",
@@ -176,9 +253,7 @@ def main():
     for _ in range(90):
         if tunnel.poll() is not None:
             raise RuntimeError("HTTPS tunnel failed; inspect the private tunnel.log; run stop")
-        matches = re.findall(
-            r"https://[a-z0-9-]+\.trycloudflare\.com", (LOCAL / "tunnel.log").read_text()
-        )
+        matches = re.findall(ENDPOINT_PATTERN, (LOCAL / "tunnel.log").read_text())
         if matches:
             endpoint = matches[-1]
             break
@@ -206,7 +281,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, httpx.HTTPError) as error:
+    except (RuntimeError, httpx.HTTPError, subprocess.TimeoutExpired) as error:
         message = str(error) if isinstance(error, RuntimeError) else "HTTPS operation failed"
         print(message, file=sys.stderr)
         raise SystemExit(1) from None

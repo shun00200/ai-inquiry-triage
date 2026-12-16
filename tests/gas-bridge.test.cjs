@@ -72,7 +72,7 @@ function environment() {
       DigestAlgorithm: {SHA_256: 'sha256'},
       computeDigest: (_, text) => Array.from(crypto.createHash('sha256').update(text).digest()),
       base64DecodeWebSafe: value => Buffer.from(value, 'base64url'),
-      newBlob: buffer => ({getDataAsString: () => buffer.toString('utf8')})
+      newBlob: bytes => ({getDataAsString: () => Buffer.from(bytes).toString('utf8')})
     },
     UrlFetchApp: {fetch: (url, options) => {
       calls.push({url, options});
@@ -97,7 +97,7 @@ test('bridge retries a committed API result after a sheet failure without duplic
   const sent = JSON.parse(env.calls.find(call => call.options.method === 'post').options.payload);
   assert.equal(sent.source_message_id, env.message.id);
   assert.ok(!('sender' in sent));
-  assert.deepEqual(env.logs, ['triage_run_failed']);
+  assert.deepEqual(env.logs, ['triage_run_failed:sheet_write']);
 });
 
 test('wrong sender, sent messages, and missing synthetic marker never reach API', () => {
@@ -110,6 +110,26 @@ test('wrong sender, sent messages, and missing synthetic marker never reach API'
     assert.equal(env.calls.length, 0);
     assert.equal(env.sheets.Failures.rows[1][1], 'synthetic_gate_rejected');
   }
+});
+
+test('Advanced Gmail byte arrays decode directly without base64 decoding', () => {
+  const env = environment();
+  const body = '検証用の架空問い合わせです。発送予定を教えてください。';
+  env.message.payload.body.data = Array.from(Buffer.from(body), byte => byte > 127 ? byte - 256 : byte);
+  env.sandbox.Utilities.base64DecodeWebSafe = () => assert.fail('Already decoded bytes must not be decoded again');
+  env.sandbox.processInquiries();
+  const sent = JSON.parse(env.calls.find(call => call.options.method === 'post').options.payload);
+  assert.equal(sent.body, body);
+  assert.equal(env.sheets.Inquiries.rows.length, 2);
+  assert.deepEqual(env.logs, []);
+});
+
+test('Google errors log only a fixed processing phase', () => {
+  const env = environment();
+  env.sandbox.Gmail.Users.Messages.get = () => { throw new Error('private-body-and-credential-must-not-be-logged'); };
+  env.sandbox.processInquiries();
+  assert.deepEqual(env.logs, ['triage_run_failed:gmail_message']);
+  assert.equal(env.calls.length, 0);
 });
 
 test('202 is not written as completed, and eight retries require manual intervention', () => {
@@ -130,7 +150,7 @@ test('permanent HTTP errors are not resent until the failure row is removed', ()
 test('configuration rejects plaintext HTTP before network access', () => {
   const env = environment(); env.properties.set('API_BASE_URL', 'http://example.invalid');
   env.sandbox.processInquiries();
-  assert.equal(env.calls.length, 0); assert.deepEqual(env.logs, ['triage_run_failed']);
+  assert.equal(env.calls.length, 0); assert.deepEqual(env.logs, ['triage_run_failed:configuration']);
 });
 
 test('wrong Google account stops before mailbox, spreadsheet, or backend access', () => {
@@ -140,7 +160,7 @@ test('wrong Google account stops before mailbox, spreadsheet, or backend access'
   env.sandbox.SpreadsheetApp.openById = () => assert.fail('Spreadsheet must not be opened');
   env.sandbox.processInquiries();
   assert.equal(env.calls.length, 0);
-  assert.deepEqual(env.logs, ['triage_run_failed']);
+  assert.deepEqual(env.logs, ['triage_run_failed:configuration']);
   assert.throws(() => env.sandbox.setupTriage(), /triage_setup_failed/);
   assert.throws(() => env.sandbox.installTriageTrigger(), /google_account_mismatch/);
 });
@@ -150,5 +170,5 @@ test('missing expected account stops before even requesting the Google identity'
   env.sandbox.Gmail.Users.getProfile = () => assert.fail('Invalid configuration must not call Google');
   env.sandbox.processInquiries();
   assert.equal(env.calls.length, 0);
-  assert.deepEqual(env.logs, ['triage_run_failed']);
+  assert.deepEqual(env.logs, ['triage_run_failed:configuration']);
 });

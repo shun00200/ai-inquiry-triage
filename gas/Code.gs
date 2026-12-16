@@ -92,7 +92,10 @@ function messagePayload_(message, config) {
       sender.toLowerCase() !== config.SYNTHETIC_SENDER.toLowerCase() ||
       subject.indexOf("[TRIAGE-DEMO]") !== 0) { return null; }
   var body = TriageCore.normalizedBody(TriageCore.plainText(message.payload, function (data) {
-    return Utilities.newBlob(Utilities.base64DecodeWebSafe(data)).getDataAsString("UTF-8");
+    // Advanced Gmail returns bytes; REST-compatible fixtures may return base64url.
+    var bytes = Array.isArray(data) ? data : Utilities.base64DecodeWebSafe(
+      data + "=".repeat((4 - data.length % 4) % 4));
+    return Utilities.newBlob(bytes).getDataAsString("UTF-8");
   }));
   if (body.indexOf("検証用の架空問い合わせです。") !== 0) { return null; }
   return {
@@ -119,8 +122,10 @@ function syncExisting_(config, sheet, properties, deadline) {
 function processInquiries() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) { return; }
+  var phase = "configuration";
   try {
     var config = triageConfig_();
+    phase = "storage";
     var properties = PropertiesService.getScriptProperties();
     var spreadsheet = SpreadsheetApp.openById(config.SPREADSHEET_ID);
     var sheet = spreadsheet.getSheetByName("Inquiries");
@@ -132,6 +137,7 @@ function processInquiries() {
     var pageToken = properties.getProperty("INGEST_PAGE_TOKEN");
     if (pageToken) { options.pageToken = pageToken; }
     var page;
+    phase = "gmail_list";
     try { page = Gmail.Users.Messages.list("me", options); }
     catch (_) { properties.deleteProperty("INGEST_PAGE_TOKEN"); throw new Error("gmail_list_failed"); }
     var cache = CacheService.getScriptCache();
@@ -140,15 +146,19 @@ function processInquiries() {
     (page.messages || []).forEach(function (entry) {
       if (Date.now() >= deadline) { complete = false; return; }
       if (cache.get("done:" + entry.id)) { return; }
+      phase = "failure_lookup";
       var failure = findFailure_(spreadsheet, entry.id);
       if (failure && failure.code !== "retry_pending") { return; }
+      phase = "gmail_message";
       var message = Gmail.Users.Messages.get("me", entry.id, { format: "full" });
+      phase = "payload";
       var payload = messagePayload_(message, config);
       if (!payload) {
         failure_(spreadsheet, entry.id, "synthetic_gate_rejected");
         cache.put("done:" + entry.id, "1", 21600);
         return;
       }
+      phase = "api_submission";
       var response = apiCall_(config, "post", "/v1/inquiries", payload);
       if (response.kind === "retry") {
         failure_(spreadsheet, entry.id, "retry_pending"); complete = false; return;
@@ -158,6 +168,7 @@ function processInquiries() {
         cache.put("done:" + entry.id, "1", 21600);
         return;
       }
+      phase = "sheet_write";
       TriageCore.upsert(storage, response.result, new Date().toISOString());
       if (failure) { spreadsheet.getSheetByName("Failures").deleteRow(failure.row); }
       cache.put("done:" + entry.id, "1", 21600);
@@ -166,9 +177,10 @@ function processInquiries() {
       if (page.nextPageToken) { properties.setProperty("INGEST_PAGE_TOKEN", page.nextPageToken); }
       else { properties.deleteProperty("INGEST_PAGE_TOKEN"); }
     }
+    phase = "synchronize";
     syncExisting_(config, sheet, properties, deadline);
   } catch (_) {
-    console.error("triage_run_failed"); // Fixed message only; details must not enter execution logs.
+    console.error("triage_run_failed:" + phase); // Fixed phases only; never log raw exceptions.
   } finally { lock.releaseLock(); }
 }
 

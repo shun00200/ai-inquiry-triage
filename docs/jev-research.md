@@ -7,7 +7,7 @@
 [TypeSafe公式サイト](https://typesafe.ai/)がリンクしている`docs.typesafe.ai`を一次情報として採用しました。検索結果には似た名称の非公式サイトがあるため、設計根拠には使っていません。
 
 - [公式Quick start](https://docs.typesafe.ai/introduction/quickstart)：Pythonの`typesafe-sdk`、`TypeSafeClient`、`TYPESAFE_API_KEY`を確認。
-- [公式System One API](https://docs.typesafe.ai/api/system-one)：`POST https://api.typesafe.ai/v1/systemone`、Bearer認証、`model`・`state`・`questions`による入力を確認。
+- [公式System One API](https://docs.typesafe.ai/api/system-one)：`POST https://api.typesafe.ai/v1/systemone`、Bearer認証、モデル名（model）・入力データ（state）・質問（questions）の指定方法を確認。
 - [公式ドキュメント索引](https://docs.typesafe.ai/llms.txt)：API、SDK、制約、データ取扱いページの所在を確認。
 
 ここにあるAPIの一般URLは公開仕様です。アカウントの秘密値や環境固有のURLとは区別します。
@@ -50,8 +50,8 @@ Jevモード起動ではリポジトリ外のキーを読み込み、送信許�
 
 ## Jevモード起動への対応
 
-同日の再確認でも、[公式System One](https://docs.typesafe.ai/api/system-one)のBearer認証とstate・model・questions、[公式Models](https://docs.typesafe.ai/models)の固定モデルjev-1.14.0、[Confidence](https://docs.typesafe.ai/confidence)の選択確率とconfidenceの区別を採用しています。非公式の中継サービスには接続しません。
+同日の再確認でも、[公式System One](https://docs.typesafe.ai/api/system-one)のBearer認証と、モデル名・入力データ・質問を指定する形式、[公式Models](https://docs.typesafe.ai/models)の固定モデルjev-1.14.0、[Confidence](https://docs.typesafe.ai/confidence)の選択確率とconfidenceの区別を採用しています。非公式の中継サービスには接続しません。
 
 HTTPSスクリプトの`--classifier jev`で公式APIを使用します。キーの非表示登録、リポジトリ外保存、組み込み架空データだけの疎通コマンド、キー未設定での起動中止、Gitフックと履歴検査を追加しました。[設定・起動手順](jev-setup.md)を参照してください。
 
-利用者によるキー登録後に、組み込み架空データ1件の直接疎通と、新規架空メール1件のGmail→GAS→Jev→DB・シートを確認しました。実行モデルはjev-1.14.0、provider=jevです。実キーはリポジトリ、GAS、シート、CI、ログへ含めていません。[検証記録](validation.md)に少数例の結果と未評価事項を記載し、日本語精度の保証とは区別しています。
+利用者によるキー登録後に、組み込み架空データ1件の直接疎通と、新規架空メール1件のGmail→GAS→Jev→DB・シートを確認しました。実行モデルはjev-1.14.0で、判定方法にJevが記録されることを確認しました。実キーはリポジトリ、GAS、シート、CI、ログへ含めていません。[検証記録](validation.md)に少数例の結果と未評価事項を記載し、日本語精度の保証とは区別しています。

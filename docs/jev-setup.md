@@ -30,17 +30,19 @@ configureはキーを保存する操作です。疎通確認とAPI起動は次�
 uv run python scripts/jev.py check --allow-egress --synthetic-only
 ```
 
-成功時は`provider=jev`相当の構造化JSON、モデル名、カテゴリ、緊急度、選択確率、confidenceを出力します。キー・入力本文・生のHTTP応答は出しません。出力が同じ確率でも固定値の挿入ではなく、APIの返却値です。値の違いを精度の証明には使いません。
+成功時は、判定方法がJevであること、モデル名、カテゴリ、緊急度、選択確率、信頼度指標をJSON形式で出力します。キー・入力本文・生のHTTP応答は出しません。出力が同じ確率でも固定値の挿入ではなく、APIの返却値です。値の違いを精度の証明には使いません。
 
-| 固定エラーコード | 対処 |
+エラーが表示された場合は、内容に応じて次を確認します。
+
+| 状況 | 対処 |
 | --- | --- |
-| jev_credentials_missing_run_configure | configureを実行 |
-| jev_credentials_permissions_must_be_600 | 秘密ファイルの権限を600へ戻す |
-| provider_auth_error | キーの有効性を確認してconfigureで更新 |
-| provider_access_denied | アカウントのAPI・モデル利用権限を確認 |
-| provider_rate_limited / provider_overloaded | 時間を空け、利用枠を確認して手動再実行 |
-| provider_timeout / provider_error | 公式サービスの稼働と接続を確認 |
-| invalid_provider_response | モデルと契約仕様を確認。結果は採用しない |
+| キーが登録されていない | キー登録コマンドを実行 |
+| 秘密ファイルの権限が広すぎる | ファイルの権限を600へ戻す |
+| キーの認証に失敗した | キーの有効性を確認し、必要なら再登録 |
+| API・モデルの利用が許可されていない | アカウントの利用権限を確認 |
+| 利用上限やサービスの混雑で受け付けられない | 利用枠を確認し、時間を空けて手動再実行 |
+| 応答が時間内に届かない・接続に失敗した | 公式サービスの稼働状況と接続を確認 |
+| 応答の形式や内容が想定と異なる | モデルとAPI仕様を確認。結果は採用しない |
 
 ## 3. Gmail連携用APIをJevモードで起動する
 
@@ -54,7 +56,7 @@ uv run python scripts/https_demo.py status
 
 Jevを明示選択した場合だけ、外部の秘密ファイルからキーを読み、Jevモード・通信許可・架空データ確認をAPIのプロセス環境へ設定します。キーがない、権限が広い、形式が不正な場合はAPIやトンネルを起動する前に止まります。既に別モードで起動中なら、停止・再起動を求めます。勝手にmockへ切り替えません。statusのClassifierがjevで、HTTPS readinessがreachableになっていることを確認します。
 
-API_BASE_URLが変わるので、.local/gas-script-properties.jsonの値をGASのScript Propertiesへ反映します。JevキーはGASに登録しません。その後GASのprocessInquiriesを手動実行し、シートのproviderがjevであることを確認してから5分間隔トリガーを再開します。
+API_BASE_URLが変わるので、.local/gas-script-properties.jsonの値をGASのScript Propertiesへ反映します。JevキーはGASに登録しません。その後GASのprocessInquiriesを手動実行し、シートの判定方法（provider）がjevであることを確認してから5分間隔トリガーを再開します。
 
 **既に処理済みのメールは再分類されません。** モックの結果は冪等性により保持されます。新しい架空メールを送って確認してください。本文の先頭は「検証用の架空問い合わせです。」、件名の先頭は[TRIAGE-DEMO]とし、指定送信元・専用ラベル・受信トレイ等の[GAS条件](usage.md)も満たします。API障害等で未判定・要確認として保存された問い合わせも、自動でJevへ再送しません。
 

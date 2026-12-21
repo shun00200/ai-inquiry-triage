@@ -104,7 +104,6 @@ uv run python scripts/https_demo.py status
 | [Jev接続手順](docs/jev-setup.md) | キー登録、疎通、Jevモードの起動 |
 | [検証用HTTPS](docs/https-demo.md) | 一時環境の起動・停止・復旧 |
 | [検証記録](docs/validation.md) | 自動テストと実接続の結果・検証範囲 |
-| [開発計画](docs/development-plan.md) | 実装構成、テスト方針、今後の課題 |
 | [Jev公式情報の確認記録](docs/jev-research.md) | 採用したAPI仕様・データ取扱い条件 |
 
 ## ライセンス

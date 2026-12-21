@@ -1,0 +1,10 @@
+[
+  {"source":"gmail","source_message_id":"synthetic-shipping-001","received_at":"2026-12-16T10:00:00+09:00","subject":"架空の発送状況の質問","body":"検証用の架空問い合わせです。発送予定日を教えてください。急ぎではありません。"},
+  {"source":"gmail","source_message_id":"synthetic-returns-001","received_at":"2026-12-16T10:01:00+09:00","subject":"架空の返品相談","body":"検証用の架空問い合わせです。返品の手順を教えてください。"},
+  {"source":"gmail","source_message_id":"synthetic-payment-001","received_at":"2026-12-16T10:02:00+09:00","subject":"架空の二重請求","body":"検証用の架空問い合わせです。二重請求に見えるので確認をお願いします。"},
+  {"source":"gmail","source_message_id":"synthetic-product-001","received_at":"2026-12-16T10:03:00+09:00","subject":"架空の商品仕様の質問","body":"検証用の架空問い合わせです。この商品の素材とサイズを教えてください。"},
+  {"source":"gmail","source_message_id":"synthetic-account-001","received_at":"2026-12-16T10:04:00+09:00","subject":"架空のログイン相談","body":"検証用の架空問い合わせです。アカウントにログインする方法を知りたいです。"},
+  {"source":"gmail","source_message_id":"synthetic-other-001","received_at":"2026-12-16T10:05:00+09:00","subject":"架空の相談","body":"検証用の架空問い合わせです。どこに相談したらよいかわかりません。"},
+  {"source":"gmail","source_message_id":"synthetic-urgent-001","received_at":"2026-12-16T10:06:00+09:00","subject":"架空の不正利用の疑い","body":"検証用の架空問い合わせです。アカウントの不正利用の疑いがあります。"},
+  {"source":"gmail","source_message_id":"synthetic-ambiguous-001","received_at":"2026-12-16T10:07:00+09:00","subject":"架空の複数の相談","body":"検証用の架空問い合わせです。配送の状況と返金の方法を両方確認したいです。"}
+]

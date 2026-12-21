@@ -1,0 +1,45 @@
+# Secrets and environment-specific settings
+.env
+.env.*
+!.env.example
+jev.env
+secrets/
+credentials/
+private/
+local/
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*token*.json
+.clasprc.json
+.clasp.json
+
+# Customer data, database volumes, exports and logs
+data/
+backups/
+exports/
+logs/
+*.log
+*.sql
+*.dump
+*.sqlite*
+*.db
+
+# Runtime and editor output
+.venv/
+.local/
+.uv-cache/
+coverage.xml
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+.DS_Store
+.idea/
+.vscode/

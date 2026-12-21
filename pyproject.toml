@@ -1,0 +1,47 @@
+[project]
+name = "ai-inquiry-triage"
+version = "0.1.0"
+description = "Synthetic inquiry triage portfolio MVP"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
+  "sqlalchemy>=2.0.40,<2.1",
+  "psycopg[binary]>=3.2,<4",
+  "alembic>=1.15,<2",
+  "pydantic-settings>=2.8,<3",
+  "httpx>=0.28,<1",
+]
+
+[dependency-groups]
+dev = [
+  "httpx2>=2.18.1,<3",
+  "pytest>=8.3,<10",
+  "pytest-cov>=6,<8",
+  "pytest-socket>=0.7,<1",
+  "ruff>=0.11,<1",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --disable-socket --allow-hosts=127.0.0.1,::1 --allow-unix-socket"
+markers = ["integration: requires the dedicated PostgreSQL test database"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/main.py"]

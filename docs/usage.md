@@ -56,7 +56,7 @@ uv run python scripts/review.py <UUID> --category アカウント --urgency 中
 
 ## Gmail・Sheetsの実連携
 
-検証用GASプロジェクト・非公開シート・専用ラベルとフィルタを作成し、OAuth承認後に架空メール3件でGmail→API→DB・シートの一連の処理を確認しました。5分間隔のトリガーも登録済みです。GASからlocalhostへ直接到達できないため、今回は[無料の検証用HTTPS](https-demo.md)を使用します。以下は設定・再作成手順です。実URL・Googleの実ID・アドレスは.local/とGoogle側の非公開設定だけに保存します。
+検証用GASプロジェクト・非公開シート・専用ラベルとフィルタを作成し、OAuth承認後に架空メール3件でGmail→API→DB・シートの一連の処理を確認しました。5分間隔のトリガーも登録済みです。GASからlocalhostへ直接到達できないため、[検証用APIの起動・復旧手順](https-demo.md)に沿ってHTTPS接続を用意します。以下は設定・再作成手順です。実URL・Googleの実ID・アドレスは.local/とGoogle側の非公開設定だけに保存します。
 
 1. 指定したGoogleアカウントでログインし、架空メール専用ラベル、非公開シート、単独GASプロジェクトを用意します。既存の実メールは処理対象にしません。
 2. gas/Code.gsとgas/TriageCore.jsをGASエディターへ追加します。後者はTriageCore.gsという名前でも構いません。

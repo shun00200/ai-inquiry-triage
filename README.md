@@ -87,7 +87,7 @@ uv run python scripts/https_demo.py start --provider localhost-run --classifier 
 uv run python scripts/https_demo.py status
 ```
 
-続いて[Gmail・Sheetsの設定手順](docs/usage.md)に沿ってGoogle側を設定し、新規の架空メールで動作を確認します。再起動・停止・一時URLの更新は[HTTPS環境の手順](docs/https-demo.md)を参照してください。この検証環境はPCの稼働中のみ利用できます。
+続いて[Gmail・Sheetsの設定手順](docs/usage.md)に沿ってGoogle側を設定し、新規の架空メールで動作を確認します。再起動・停止・一時URLの更新は[検証用APIの起動・復旧手順](docs/https-demo.md)を参照してください。この検証環境はPCの稼働中のみ利用できます。
 
 ## データの取り扱い
 
@@ -102,7 +102,7 @@ uv run python scripts/https_demo.py status
 | [API仕様書](docs/api-spec.md) | 認証、入出力、手動確定、エラー |
 | [利用手順書](docs/usage.md) | ローカル環境、Gmail・Sheets、運用 |
 | [Jev接続手順](docs/jev-setup.md) | キー登録、疎通、Jevモードの起動 |
-| [検証用HTTPS](docs/https-demo.md) | 一時環境の起動・停止・復旧 |
+| [検証用APIの起動・復旧手順](docs/https-demo.md) | HTTPSトンネル・GASの設定、起動・停止・復旧 |
 | [検証記録](docs/validation.md) | 自動テストと実接続の結果・検証範囲 |
 | [Jev公式情報の確認記録](docs/jev-research.md) | 採用したAPI仕様・データ取扱い条件 |
 
